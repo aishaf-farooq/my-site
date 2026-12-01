@@ -79,6 +79,11 @@ export default async function SimulatorPage() {
 
       <section className="mt-10">
         <h2 className="text-2xl font-bold">How every stake turned out</h2>
+        <h3 className="mt-3 text-lg font-semibold">
+          A {stakePct}% stake leaves the typical investor with about $
+          {Math.round(Number(answer.medianFinalBalance)).toLocaleString("en-US")}, more than any other
+          stake on the list
+        </h3>
         <CandidateOutcomes
           candidates={candidates}
           buyIn={Number(problem.buyIn)}

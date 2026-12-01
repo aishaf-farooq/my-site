@@ -86,6 +86,10 @@ export default async function CausalityPage() {
 
       <section className="mt-10">
         <h2 className="text-2xl font-bold">The evidence</h2>
+        <h3 className="mt-3 text-lg font-semibold">
+          The gap between {String(ctx.x0)} and {String(ctx.x1)} is {Number(summary.naive).toFixed(2)} overall
+          and {Number(summary.stratified).toFixed(2)} within each level of {String(ctx.zLabel)}
+        </h3>
         <StratifiedComparison
           summary={summary}
           x0={String(ctx.x0)}

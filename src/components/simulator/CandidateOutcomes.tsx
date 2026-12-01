@@ -1,16 +1,8 @@
 import type { CandidateSummary } from "@/lib/simulator-store";
 
-/**
- * One row per candidate stake fraction, drawn from the summary numbers your
- * decide route saved. Each row shows where the simulated final balances
- * landed: the thin bar covers the middle 90% of paths (5th to 95th
- * percentile), the thick bar the middle 50% (25th to 75th), and the tick is
- * the median, the typical investor. The dashed line is the buy-in.
- *
- * The horizontal axis is a log scale: equal distances mean equal
- * multiplication (from $3,000 to $30,000 is the same width as from $30,000
- * to $300,000), so very small and very large balances fit on one chart.
- */
+// One row per candidate stake. Thin bar: 5th to 95th percentile. Thick bar:
+// 25th to 75th. Dark tick: the median. Dashed line: the buy-in.
+// The axis is log scale: equal distances mean equal multiplication.
 export function CandidateOutcomes({
   candidates,
   buyIn,
@@ -20,63 +12,84 @@ export function CandidateOutcomes({
   buyIn: number;
   recommended: number;
 }) {
-  const values = [buyIn, ...candidates.flatMap((c) => [c.p5, c.p95])].map((v) => Math.max(1, v));
-  const lo = Math.log(Math.min(...values));
-  const hi = Math.log(Math.max(...values));
-  // Position of a dollar amount across the chart, from 0% (left) to 100% (right).
-  const pos = (v: number) => ((Math.log(Math.max(1, v)) - lo) / (hi - lo || 1)) * 100;
-  const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
+  const W = 640;
+  const left = 70;
+  const right = 20;
+  const rowH = 46;
+  const top = 24;
+  const H = top + rowH * candidates.length + 30;
+
+  const vals = candidates
+    .flatMap((c) => [c.p5, c.p95])
+    .concat([buyIn])
+    .filter((v) => v > 0);
+  const lo = Math.log(Math.min(...vals) * 0.8);
+  const hi = Math.log(Math.max(...vals) * 1.25);
+  const pos = (v: number) =>
+    left + ((Math.log(Math.max(v, 1e-9)) - lo) / (hi - lo)) * (W - left - right);
+  const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+
+  const ticks: number[] = [];
+  for (let e = Math.ceil(lo / Math.LN10); e <= Math.floor(hi / Math.LN10); e++) {
+    ticks.push(Math.pow(10, e));
+  }
 
   return (
-    <figure className="mt-4 rounded-lg border border-line bg-surface p-4">
-      <div className="space-y-5">
-        {candidates.map((c) => {
-          const best = Math.abs(c.fraction - recommended) < 1e-9;
-          return (
-            <div key={c.fraction}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-                <span className={best ? "font-bold text-accent" : "font-medium"}>
-                  Stake {Math.round(c.fraction * 100)}% each year{best ? " (recommended)" : ""}
-                </span>
-                <span className="tabular-nums text-muted">
-                  typical result {money(c.median)} · {Math.round(c.probLoss * 100)}% end below the
-                  buy-in
-                </span>
-              </div>
-              <div className="relative mt-1 h-6 rounded bg-paper">
-                <div
-                  className="absolute top-2 h-2 rounded bg-accent"
-                  style={{ left: `${pos(c.p5)}%`, width: `${pos(c.p95) - pos(c.p5)}%`, opacity: 0.3 }}
-                />
-                <div
-                  className="absolute top-1 h-4 rounded bg-accent"
-                  style={{ left: `${pos(c.p25)}%`, width: `${pos(c.p75) - pos(c.p25)}%`, opacity: best ? 0.9 : 0.55 }}
-                />
-                <div
-                  className="absolute top-0 h-6 w-1 rounded bg-ink"
-                  style={{ left: `calc(${pos(c.median)}% - 2px)` }}
-                />
-                <div
-                  className="absolute top-0 h-6 border-l-2 border-dashed border-muted"
-                  style={{ left: `${pos(buyIn)}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-2 flex justify-between text-xs tabular-nums text-muted">
-        <span>{money(Math.exp(lo))}</span>
-        <span>dashed line: the {money(buyIn)} buy-in</span>
-        <span>{money(Math.exp(hi))}</span>
-      </div>
-      <figcaption className="mt-3 text-sm text-muted">
-        Each row is one candidate stake, simulated thousands of times. The thin bar covers the middle
-        90% of simulated investors, the thick bar the middle 50%, and the dark tick is the typical
-        investor (the median). The recommended stake is the row whose tick sits farthest to the
-        right. Larger stakes stretch the bars wider in both directions: a few investors do very well,
-        and the typical one does worse.
-      </figcaption>
-    </figure>
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="mt-3 w-full rounded-lg border border-line bg-white p-2"
+      role="img"
+      aria-label="For each candidate stake, the spread of simulated final balances, with the median marked."
+    >
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={pos(t)} x2={pos(t)} y1={top - 6} y2={H - 26} stroke="#e5e7eb" />
+          <text x={pos(t)} y={H - 10} fontSize="10" textAnchor="middle" fill="#6b7280">
+            {money(t)}
+          </text>
+        </g>
+      ))}
+      <line
+        x1={pos(buyIn)}
+        x2={pos(buyIn)}
+        y1={top - 6}
+        y2={H - 26}
+        stroke="#111827"
+        strokeDasharray="4 3"
+      />
+      <text x={pos(buyIn)} y={top - 10} fontSize="10" textAnchor="middle" fill="#111827">
+        buy-in
+      </text>
+      {candidates.map((c, i) => {
+        const y = top + i * rowH + rowH / 2;
+        const best = c.fraction === recommended;
+        const color = best ? "#2563eb" : "#9ca3af";
+        return (
+          <g key={c.fraction}>
+            <text
+              x={left - 8}
+              y={y + 4}
+              fontSize="12"
+              textAnchor="end"
+              fontWeight={best ? 700 : 400}
+              fill="#111827"
+            >
+              {Math.round(c.fraction * 100)}%
+            </text>
+            <line x1={pos(c.p5)} x2={pos(c.p95)} y1={y} y2={y} stroke={color} strokeWidth={2} />
+            <line x1={pos(c.p25)} x2={pos(c.p75)} y1={y} y2={y} stroke={color} strokeWidth={10} />
+            <line
+              x1={pos(c.median)}
+              x2={pos(c.median)}
+              y1={y - 11}
+              y2={y + 11}
+              stroke="#111827"
+              strokeWidth={3}
+            />
+            <title>{`${Math.round(c.fraction * 100)}% stake: median ${money(c.median)}, ${Math.round(c.probLoss * 100)}% end below buy-in`}</title>
+          </g>
+        );
+      })}
+    </svg>
   );
 }
